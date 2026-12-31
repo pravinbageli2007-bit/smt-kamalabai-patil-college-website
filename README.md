@@ -1,1 +1,3 @@
-# smt-kamalabai-patil-college-website
+# Smt. Kamalabai Patil College of Pharmacy Website
+
+Redesigned college website.
