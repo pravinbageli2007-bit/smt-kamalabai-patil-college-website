@@ -63,18 +63,10 @@
   <!-- Sign in -->
   <section class="card hidden" id="loginCard">
     <h2>Admin sign-in</h2>
-    <p class="muted">Enter the authorised admin email. We will email you a login link
-    (and a one-time code) — no password needed.</p>
+    <p class="muted">Enter the authorised admin email. We will email you a login link — no password needed. Open the link in the email to sign in.</p>
     <label for="loginEmail">Admin email</label>
     <input id="loginEmail" type="email" autocomplete="email" placeholder="pravinbageli2007@gmail.com">
     <p style="margin-top:.8rem"><button class="btn-primary" id="signInBtn">Email me a login link</button></p>
-    <div id="otpBox" class="hidden">
-      <label for="otpCode">Or enter the one-time code from the email</label>
-      <div class="row">
-        <input class="grow" id="otpCode" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code">
-        <button class="btn-teal" id="verifyOtpBtn" style="flex:0">Verify code</button>
-      </div>
-    </div>
     <p class="msg" id="loginMsg" role="status"></p>
   </section>
 
@@ -192,26 +184,13 @@
     }).then(function(res){
       $("signInBtn").disabled = false;
       if (res.error) { setMsg("loginMsg", "Could not send login email: " + res.error.message, false); return; }
-      $("otpBox").classList.remove("hidden");
-      setMsg("loginMsg", "\u2713 Login link sent to " + email + ". Open it on this device, or enter the code from the email below.", true);
+      setMsg("loginMsg", "\u2713 Login link sent to " + email + ". Open that email and click the login link. If you do not see it, check Spam/Promotions.", true);
     }).catch(function(err){
       $("signInBtn").disabled = false;
       setMsg("loginMsg", "Could not send login email: " + err.message, false);
     });
   });
 
-  $("verifyOtpBtn").addEventListener("click", function(){
-    var email = $("loginEmail").value.trim().toLowerCase();
-    var token = $("otpCode").value.trim();
-    if (email !== ADMIN_EMAIL) { setMsg("loginMsg", "Only the authorised admin email can sign in here.", false); return; }
-    if (!token) { setMsg("loginMsg", "Enter the code from the email.", false); return; }
-    sb.auth.verifyOtp({ email: email, token: token, type: "email" }).then(function(res){
-      if (res.error) setMsg("loginMsg", "Code verification failed: " + res.error.message, false);
-      // onAuthStateChange handles the dashboard on success
-    }).catch(function(err){
-      setMsg("loginMsg", "Code verification failed: " + err.message, false);
-    });
-  });
 
   function signOut(){ dashboardLoaded = false; sb.auth.signOut(); }
   $("signOutBtn").addEventListener("click", signOut);
