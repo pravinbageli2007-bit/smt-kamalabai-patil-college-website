@@ -1712,7 +1712,7 @@ html,body{width:100%;overflow-x:clip}
     });
   }
 
-  // Enquiry form -> Firestore (when Firebase ready), else mailto fallback
+  // Enquiry form -> Supabase (when ready), else mailto fallback
   var form = document.getElementById('enquiryForm');
   var formMsg = document.getElementById('formMsg');
   function mailtoFallback(name, phone, email, subject, msg) {
@@ -1738,14 +1738,14 @@ html,body{width:100%;overflow-x:clip}
       formMsg.style.color = '#c2410c';
       return;
     }
-    if (window.__cmsDb) {
+    if (window.__cmsSupabase) {
       formMsg.style.color = '';
       formMsg.textContent = 'Sending your enquiry\u2026';
-      window.__cmsDb.collection('enquiries').add({
+      window.__cmsSupabase.from('enquiries').insert({
         name: name, phone: phone, email: email, subject: subject, message: msg,
-        status: 'new',
-        createdAt: firebase.firestore.FieldValue.serverTimestamp()
-      }).then(function(){
+        status: 'new'
+      }).then(function(res){
+        if (res.error) throw res.error;
         form.reset();
         formMsg.style.color = '#047857';
         formMsg.textContent = '\u2713 Thank you! Your enquiry has been sent to the college.';
@@ -1876,20 +1876,19 @@ html,body{width:100%;overflow-x:clip}
 })();
 </script>
 
-<script src="firebase-config.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="supabase-config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (function(){
   "use strict";
-  if (!window.FIREBASE_READY || !window.FIREBASE_CONFIG || !window.FIREBASE_CONFIG.apiKey || typeof firebase === "undefined") return;
+  if (!window.SUPABASE_READY || !window.SUPABASE_CONFIG || !window.SUPABASE_CONFIG.url
+      || !window.SUPABASE_CONFIG.anonKey || typeof window.supabase === "undefined") return;
   try {
-    firebase.initializeApp(window.FIREBASE_CONFIG);
-    var db = firebase.firestore();
-    window.__cmsDb = db;
-    db.collection("content").doc("site").get().then(function(doc){
-      if (!doc.exists) return;
-      var c = doc.data() || {};
+    var sb = window.supabase.createClient(window.SUPABASE_CONFIG.url, window.SUPABASE_CONFIG.anonKey);
+    window.__cmsSupabase = sb;
+    sb.from("site_content").select("data").eq("id", 1).maybeSingle().then(function(res){
+      if (res.error || !res.data) return;
+      var c = res.data.data || {};
       function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(ch){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch];}); }
       if (c.announcement) {
         var a = document.getElementById("cmsAnnouncement");

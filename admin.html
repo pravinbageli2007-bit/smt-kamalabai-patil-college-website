@@ -55,23 +55,33 @@
   <!-- Backend not configured yet -->
   <section class="card hidden" id="pendingCard">
     <h2>Backend setup pending</h2>
-    <p class="muted">Firebase is not connected yet. Add the project config in
-    <code>firebase-config.js</code> and set <code>FIREBASE_READY = true</code>,
+    <p class="muted">Supabase is not connected yet. Add the project URL and anon key in
+    <code>supabase-config.js</code> and set <code>SUPABASE_READY = true</code>,
     then reload this page.</p>
   </section>
 
   <!-- Sign in -->
   <section class="card hidden" id="loginCard">
     <h2>Admin sign-in</h2>
-    <p class="muted">Sign in with the authorised Google account to manage enquiries and edit the website.</p>
-    <button class="btn-primary" id="signInBtn">Sign in with Google</button>
-    <p class="msg err" id="loginMsg" role="status"></p>
+    <p class="muted">Enter the authorised admin email. We will email you a login link
+    (and a one-time code) — no password needed.</p>
+    <label for="loginEmail">Admin email</label>
+    <input id="loginEmail" type="email" autocomplete="email" placeholder="pravinbageli2007@gmail.com">
+    <p style="margin-top:.8rem"><button class="btn-primary" id="signInBtn">Email me a login link</button></p>
+    <div id="otpBox" class="hidden">
+      <label for="otpCode">Or enter the one-time code from the email</label>
+      <div class="row">
+        <input class="grow" id="otpCode" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code">
+        <button class="btn-teal" id="verifyOtpBtn" style="flex:0">Verify code</button>
+      </div>
+    </div>
+    <p class="msg" id="loginMsg" role="status"></p>
   </section>
 
   <!-- Access denied -->
   <section class="card hidden" id="deniedCard">
     <h2>⛔ Access denied</h2>
-    <p class="muted">This Google account (<span id="deniedEmail"></span>) is not authorised for this admin panel.</p>
+    <p class="muted">This account (<span id="deniedEmail"></span>) is not authorised for this admin panel.</p>
     <button class="btn-ghost" id="deniedSignOutBtn">Sign out</button>
   </section>
 
@@ -136,28 +146,28 @@
   <p><a href="index.html">← Back to website</a></p>
 </main>
 
-<script src="firebase-config.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="supabase-config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (function(){
   "use strict";
-  var ADMIN_EMAIL = window.ADMIN_EMAIL || "pravinbageli2007@gmail.com";
+  var ADMIN_EMAIL = (window.ADMIN_EMAIL || "pravinbageli2007@gmail.com").toLowerCase();
   function $(id){ return document.getElementById(id); }
   function show(id){ ["pendingCard","loginCard","deniedCard","dashboard"].forEach(function(x){ $(x).classList.toggle("hidden", x!==id); }); }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+  function setMsg(id, text, ok){ var el=$(id); el.className = "msg " + (ok ? "ok" : "err"); el.textContent = text; }
 
-  if (!window.FIREBASE_READY || !window.FIREBASE_CONFIG || !window.FIREBASE_CONFIG.apiKey) {
+  if (!window.SUPABASE_READY || !window.SUPABASE_CONFIG || !window.SUPABASE_CONFIG.url || !window.SUPABASE_CONFIG.anonKey
+      || typeof window.supabase === "undefined") {
     show("pendingCard");
     return;
   }
 
-  firebase.initializeApp(window.FIREBASE_CONFIG);
-  var auth = firebase.auth();
-  var db = firebase.firestore();
+  var sb = window.supabase.createClient(window.SUPABASE_CONFIG.url, window.SUPABASE_CONFIG.anonKey);
   var enquiries = [];
   var notices = [];
+  var siteData = {};
+  var dashboardLoaded = false;
 
   // Tabs
   document.querySelectorAll(".tabs button").forEach(function(btn){
@@ -167,38 +177,78 @@
     });
   });
 
+  // ---- Auth: email magic link / OTP, admin email only ----
+  $("loginEmail").value = ADMIN_EMAIL;
   $("signInBtn").addEventListener("click", function(){
-    $("loginMsg").textContent = "";
-    var provider = new firebase.auth.GoogleAuthProvider();
-    auth.signInWithPopup(provider).catch(function(err){
-      $("loginMsg").textContent = "Sign-in failed: " + err.message;
+    var email = $("loginEmail").value.trim().toLowerCase();
+    if (email !== ADMIN_EMAIL) {
+      setMsg("loginMsg", "Only the authorised admin email can sign in here.", false);
+      return;
+    }
+    $("signInBtn").disabled = true;
+    sb.auth.signInWithOtp({
+      email: email,
+      options: { emailRedirectTo: window.location.origin + window.location.pathname }
+    }).then(function(res){
+      $("signInBtn").disabled = false;
+      if (res.error) { setMsg("loginMsg", "Could not send login email: " + res.error.message, false); return; }
+      $("otpBox").classList.remove("hidden");
+      setMsg("loginMsg", "\u2713 Login link sent to " + email + ". Open it on this device, or enter the code from the email below.", true);
+    }).catch(function(err){
+      $("signInBtn").disabled = false;
+      setMsg("loginMsg", "Could not send login email: " + err.message, false);
     });
   });
-  function signOut(){ auth.signOut(); }
+
+  $("verifyOtpBtn").addEventListener("click", function(){
+    var email = $("loginEmail").value.trim().toLowerCase();
+    var token = $("otpCode").value.trim();
+    if (email !== ADMIN_EMAIL) { setMsg("loginMsg", "Only the authorised admin email can sign in here.", false); return; }
+    if (!token) { setMsg("loginMsg", "Enter the code from the email.", false); return; }
+    sb.auth.verifyOtp({ email: email, token: token, type: "email" }).then(function(res){
+      if (res.error) setMsg("loginMsg", "Code verification failed: " + res.error.message, false);
+      // onAuthStateChange handles the dashboard on success
+    }).catch(function(err){
+      setMsg("loginMsg", "Code verification failed: " + err.message, false);
+    });
+  });
+
+  function signOut(){ dashboardLoaded = false; sb.auth.signOut(); }
   $("signOutBtn").addEventListener("click", signOut);
   $("deniedSignOutBtn").addEventListener("click", signOut);
 
-  auth.onAuthStateChanged(function(user){
-    if (!user) { show("loginCard"); return; }
-    if ((user.email || "").toLowerCase() !== ADMIN_EMAIL.toLowerCase()) {
+  function handleUser(user){
+    if (!user) { dashboardLoaded = false; show("loginCard"); return; }
+    if ((user.email || "").toLowerCase() !== ADMIN_EMAIL) {
       $("deniedEmail").textContent = user.email || "";
       show("deniedCard");
+      sb.auth.signOut();
       return;
     }
     $("adminEmail").textContent = user.email;
     show("dashboard");
-    loadEnquiries();
-    loadContent();
+    if (!dashboardLoaded) {
+      dashboardLoaded = true;
+      loadEnquiries();
+      loadContent();
+    }
+  }
+
+  sb.auth.getSession().then(function(res){
+    handleUser(res.data && res.data.session ? res.data.session.user : null);
+  });
+  sb.auth.onAuthStateChange(function(_event, session){
+    handleUser(session ? session.user : null);
   });
 
   // ---- Enquiries ----
   function loadEnquiries(){
-    db.collection("enquiries").orderBy("createdAt","desc").onSnapshot(function(snap){
-      enquiries = snap.docs.map(function(d){ var o=d.data(); o.id=d.id; return o; });
+    sb.from("enquiries").select("*").order("created_at", {ascending:false}).then(function(res){
+      if (res.error) { setMsg("enquiryMsg", "Could not load enquiries: " + res.error.message, false); return; }
+      enquiries = res.data || [];
       renderEnquiries();
-    }, function(err){
-      $("enquiryMsg").className = "msg err";
-      $("enquiryMsg").textContent = "Could not load enquiries: " + err.message;
+    }).catch(function(err){
+      setMsg("enquiryMsg", "Could not load enquiries: " + err.message, false);
     });
   }
 
@@ -214,8 +264,7 @@
 
   function fmtDate(ts){
     if (!ts) return "";
-    var d = ts.toDate ? ts.toDate() : new Date(ts);
-    return d.toLocaleString("en-IN", {dateStyle:"medium", timeStyle:"short"});
+    return new Date(ts).toLocaleString("en-IN", {dateStyle:"medium", timeStyle:"short"});
   }
 
   function renderEnquiries(){
@@ -232,9 +281,9 @@
       var status = e.status === "contacted" ? "contacted" : "new";
       return '<article class="enquiry">'
         + '<h3>' + esc(e.name) + ' <span class="badge ' + status + '">' + status + '</span></h3>'
-        + '<div class="muted">' + esc(e.subject||"") + (e.createdAt ? ' · ' + esc(fmtDate(e.createdAt)) : '') + '</div>'
+        + '<div class="muted">' + esc(e.subject||"") + (e.created_at ? ' \u00b7 ' + esc(fmtDate(e.created_at)) : '') + '</div>'
         + '<p style="margin:.5rem 0">' + esc(e.message) + '</p>'
-        + '<div class="muted">📞 ' + esc(e.phone) + (e.email ? ' · ✉️ ' + esc(e.email) : '') + '</div>'
+        + '<div class="muted">\ud83d\udcde ' + esc(e.phone) + (e.email ? ' \u00b7 \u2709\ufe0f ' + esc(e.email) : '') + '</div>'
         + '<div class="actions">'
         +   '<a class="btn btn-ghost btn-sm" href="tel:' + esc(e.phone) + '">Call</a>'
         +   '<a class="btn btn-ghost btn-sm" href="https://wa.me/' + esc(waNumber) + '" target="_blank" rel="noopener">WhatsApp</a>'
@@ -254,12 +303,19 @@
     var btn = ev.target.closest("button[data-action]");
     if (!btn) return;
     var id = btn.dataset.id, action = btn.dataset.action;
-    var ref = db.collection("enquiries").doc(id);
     if (action === "delete") {
       if (!confirm("Delete this enquiry permanently?")) return;
-      ref.delete().catch(function(err){ alert("Delete failed: " + err.message); });
+      sb.from("enquiries").delete().eq("id", id).then(function(res){
+        if (res.error) { alert("Delete failed: " + res.error.message); return; }
+        enquiries = enquiries.filter(function(e){ return e.id !== id; });
+        renderEnquiries();
+      });
     } else {
-      ref.update({status: action}).catch(function(err){ alert("Update failed: " + err.message); });
+      sb.from("enquiries").update({status: action}).eq("id", id).then(function(res){
+        if (res.error) { alert("Update failed: " + res.error.message); return; }
+        enquiries.forEach(function(e){ if (e.id === id) e.status = action; });
+        renderEnquiries();
+      });
     }
   });
 
@@ -267,7 +323,7 @@
     function cell(v){ return '"' + String(v==null?"":v).replace(/"/g,'""') + '"'; }
     var rows = [["Name","Phone","Email","Subject","Message","Status","Date"]];
     filteredEnquiries().forEach(function(e){
-      rows.push([e.name,e.phone,e.email,e.subject,e.message,e.status,fmtDate(e.createdAt)]);
+      rows.push([e.name,e.phone,e.email,e.subject,e.message,e.status,fmtDate(e.created_at)]);
     });
     var csv = rows.map(function(r){ return r.map(cell).join(","); }).join("\r\n");
     var a = document.createElement("a");
@@ -277,43 +333,52 @@
     setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
   });
 
-  // ---- Site content ----
+  // ---- Site content (site_content row id=1, jsonb data) ----
   function loadContent(){
-    db.collection("content").doc("site").get().then(function(doc){
-      var c = doc.exists ? doc.data() : {};
-      $("editAnnouncement").value = c.announcement || "";
-      $("editPhone").value = c.phone || "";
-      $("editEmail").value = c.email || "";
-      $("editAdmissionNote").value = c.admissionNote || "";
-      notices = Array.isArray(c.notices) ? c.notices : [];
+    sb.from("site_content").select("data").eq("id", 1).maybeSingle().then(function(res){
+      if (res.error) { setMsg("contentMsg", "Could not load site content: " + res.error.message, false); return; }
+      siteData = (res.data && res.data.data) || {};
+      $("editAnnouncement").value = siteData.announcement || "";
+      $("editPhone").value = siteData.phone || "";
+      $("editEmail").value = siteData.email || "";
+      $("editAdmissionNote").value = siteData.admissionNote || "";
+      notices = Array.isArray(siteData.notices) ? siteData.notices : [];
       renderNoticeEditor();
     }).catch(function(err){
-      $("contentMsg").className = "msg err";
-      $("contentMsg").textContent = "Could not load site content: " + err.message;
+      setMsg("contentMsg", "Could not load site content: " + err.message, false);
     });
   }
 
+  function saveSiteData(patch, msgId, okText){
+    var next = {};
+    Object.keys(siteData).forEach(function(k){ next[k] = siteData[k]; });
+    Object.keys(patch).forEach(function(k){ next[k] = patch[k]; });
+    return sb.from("site_content")
+      .upsert({id: 1, data: next, updated_at: new Date().toISOString()}, {onConflict: "id"})
+      .then(function(res){
+        if (res.error) { setMsg(msgId, "Save failed: " + res.error.message, false); return false; }
+        siteData = next;
+        setMsg(msgId, okText, true);
+        return true;
+      }).catch(function(err){
+        setMsg(msgId, "Save failed: " + err.message, false);
+        return false;
+      });
+  }
+
   $("saveContentBtn").addEventListener("click", function(){
-    var data = {
+    saveSiteData({
       announcement: $("editAnnouncement").value.trim(),
       phone: $("editPhone").value.trim(),
       email: $("editEmail").value.trim(),
-      admissionNote: $("editAdmissionNote").value.trim(),
-      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-    };
-    db.collection("content").doc("site").set(data, {merge:true}).then(function(){
-      $("contentMsg").className = "msg ok";
-      $("contentMsg").textContent = "✓ Saved. The website now shows these changes.";
-    }).catch(function(err){
-      $("contentMsg").className = "msg err";
-      $("contentMsg").textContent = "Save failed: " + err.message;
-    });
+      admissionNote: $("editAdmissionNote").value.trim()
+    }, "contentMsg", "\u2713 Saved. The website now shows these changes.");
   });
 
   // ---- Notices editor ----
   function renderNoticeEditor(){
     if (!notices.length) {
-      $("noticeEditor").innerHTML = '<p class="muted">No notices yet. Click “Add notice”.</p>';
+      $("noticeEditor").innerHTML = '<p class="muted">No notices yet. Click \u201cAdd notice\u201d.</p>';
       return;
     }
     $("noticeEditor").innerHTML = notices.map(function(n,i){
@@ -352,17 +417,8 @@
 
   $("saveNoticesBtn").addEventListener("click", function(){
     notices = collectNotices();
-    db.collection("content").doc("site").set({
-      notices: notices,
-      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-    }, {merge:true}).then(function(){
-      $("noticesMsg").className = "msg ok";
-      $("noticesMsg").textContent = "✓ Notices saved and live on the website.";
-      renderNoticeEditor();
-    }).catch(function(err){
-      $("noticesMsg").className = "msg err";
-      $("noticesMsg").textContent = "Save failed: " + err.message;
-    });
+    saveSiteData({notices: notices}, "noticesMsg", "\u2713 Notices saved and live on the website.")
+      .then(function(ok){ if (ok) renderNoticeEditor(); });
   });
 })();
 </script>
