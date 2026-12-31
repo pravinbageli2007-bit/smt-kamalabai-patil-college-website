@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Admin Panel | Smt. Kamalabai Patil College of Pharmacy</title>
+<style>
+  :root{--emerald:#047857;--emerald-dark:#065f46;--teal:#0f766e;--orange:#f97316;--orange-dark:#c2410c;--bg:#f0fdf9;--card:#fff;--ink:#12312a;--muted:#5b7269;--border:#d7e8e0;--radius:14px}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:linear-gradient(90deg,var(--emerald-dark),var(--teal));color:#fff;padding:1rem}
+  header .wrap,main{max-width:1100px;margin:0 auto}
+  header h1{margin:0;font-size:1.25rem}
+  header p{margin:.25rem 0 0;opacity:.9;font-size:.9rem}
+  main{padding:1rem}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:1.1rem;margin-bottom:1rem;box-shadow:0 2px 10px rgba(6,95,70,.06)}
+  .hidden{display:none!important}
+  button,.btn{display:inline-block;border:0;border-radius:10px;padding:.6rem 1rem;font-weight:700;cursor:pointer;text-decoration:none;font-size:.95rem}
+  .btn-primary{background:var(--orange);color:#fff}
+  .btn-primary:hover{background:var(--orange-dark)}
+  .btn-teal{background:var(--emerald);color:#fff}
+  .btn-ghost{background:#ecfdf5;color:var(--emerald-dark);border:1px solid var(--border)}
+  .btn-danger{background:#fee2e2;color:#b91c1c}
+  .btn-sm{padding:.4rem .7rem;font-size:.85rem}
+  input,select,textarea{width:100%;padding:.65rem .8rem;border:1px solid var(--border);border-radius:10px;font:inherit;background:#fff}
+  label{font-weight:700;font-size:.9rem;display:block;margin:.7rem 0 .3rem}
+  .row{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
+  .row>*{flex:1}
+  .row .grow{flex:2}
+  .muted{color:var(--muted)}
+  .msg{font-weight:700;margin-top:.6rem}
+  .msg.ok{color:var(--emerald)} .msg.err{color:#b91c1c}
+  .tabs{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem}
+  .tabs button{background:#fff;border:1px solid var(--border);color:var(--emerald-dark)}
+  .tabs button.active{background:var(--emerald);color:#fff}
+  .enquiry{border:1px solid var(--border);border-radius:12px;padding:.9rem;margin-bottom:.8rem}
+  .enquiry h3{margin:0 0 .2rem;font-size:1.05rem}
+  .badge{display:inline-block;padding:.15rem .55rem;border-radius:999px;font-size:.75rem;font-weight:800;text-transform:uppercase;letter-spacing:.04em}
+  .badge.new{background:#ffedd5;color:var(--orange-dark)}
+  .badge.contacted{background:#d1fae5;color:var(--emerald-dark)}
+  .actions{display:flex;gap:.45rem;flex-wrap:wrap;margin-top:.7rem}
+  .notice-item{border:1px solid var(--border);border-radius:12px;padding:.9rem;margin-bottom:.8rem}
+  @media(max-width:640px){.row{flex-direction:column;align-items:stretch}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>🎓 College Admin Panel</h1>
+    <p>Smt. Kamalabai Patil College of Pharmacy, Sankh</p>
+  </div>
+</header>
+<main>
+  <!-- Backend not configured yet -->
+  <section class="card hidden" id="pendingCard">
+    <h2>Backend setup pending</h2>
+    <p class="muted">Firebase is not connected yet. Add the project config in
+    <code>firebase-config.js</code> and set <code>FIREBASE_READY = true</code>,
+    then reload this page.</p>
+  </section>
+
+  <!-- Sign in -->
+  <section class="card hidden" id="loginCard">
+    <h2>Admin sign-in</h2>
+    <p class="muted">Sign in with the authorised Google account to manage enquiries and edit the website.</p>
+    <button class="btn-primary" id="signInBtn">Sign in with Google</button>
+    <p class="msg err" id="loginMsg" role="status"></p>
+  </section>
+
+  <!-- Access denied -->
+  <section class="card hidden" id="deniedCard">
+    <h2>⛔ Access denied</h2>
+    <p class="muted">This Google account (<span id="deniedEmail"></span>) is not authorised for this admin panel.</p>
+    <button class="btn-ghost" id="deniedSignOutBtn">Sign out</button>
+  </section>
+
+  <!-- Dashboard -->
+  <div class="hidden" id="dashboard">
+    <div class="row" style="margin-bottom:1rem">
+      <p style="margin:0">Signed in as <b id="adminEmail"></b></p>
+      <div style="flex:0"><button class="btn-ghost btn-sm" id="signOutBtn">Sign out</button></div>
+    </div>
+
+    <nav class="tabs" aria-label="Admin sections">
+      <button data-tab="enquiries" class="active">📥 Enquiries</button>
+      <button data-tab="edit">✏️ Edit Website</button>
+      <button data-tab="notices">📌 Notices</button>
+    </nav>
+
+    <!-- Enquiries -->
+    <section class="card" id="tab-enquiries">
+      <h2>Enquiries <span class="muted" id="enquiryCount"></span></h2>
+      <div class="row">
+        <input class="grow" id="searchBox" type="search" placeholder="Search name, phone, subject, message…">
+        <select id="statusFilter" aria-label="Filter by status">
+          <option value="">All statuses</option>
+          <option value="new">New</option>
+          <option value="contacted">Contacted</option>
+        </select>
+        <button class="btn-teal" id="csvBtn" style="flex:0">⬇ Download CSV</button>
+      </div>
+      <p class="msg" id="enquiryMsg" role="status"></p>
+      <div id="enquiryList" style="margin-top:1rem"></div>
+    </section>
+
+    <!-- Edit website -->
+    <section class="card hidden" id="tab-edit">
+      <h2>Edit website content</h2>
+      <p class="muted">Changes appear on the public website for all visitors after saving.</p>
+      <label for="editAnnouncement">Announcement text</label>
+      <textarea id="editAnnouncement" rows="2"></textarea>
+      <div class="row">
+        <div><label for="editPhone">Primary phone</label><input id="editPhone" type="tel" placeholder="+91 98606 01710"></div>
+        <div><label for="editEmail">College email</label><input id="editEmail" type="email" placeholder="skpcopsankh@gmail.com"></div>
+      </div>
+      <label for="editAdmissionNote">Admission note</label>
+      <textarea id="editAdmissionNote" rows="3"></textarea>
+      <p style="margin-top:1rem"><button class="btn-primary" id="saveContentBtn">Save changes</button></p>
+      <p class="msg" id="contentMsg" role="status"></p>
+    </section>
+
+    <!-- Notices -->
+    <section class="card hidden" id="tab-notices">
+      <h2>Notices</h2>
+      <p class="muted">These notices are shown on the home page and the Notices page.</p>
+      <div id="noticeEditor"></div>
+      <div class="row">
+        <button class="btn-ghost" id="addNoticeBtn">➕ Add notice</button>
+        <button class="btn-primary" id="saveNoticesBtn">Save notices</button>
+      </div>
+      <p class="msg" id="noticesMsg" role="status"></p>
+    </section>
+  </div>
+
+  <p><a href="index.html">← Back to website</a></p>
+</main>
+
+<script src="firebase-config.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+(function(){
+  "use strict";
+  var ADMIN_EMAIL = window.ADMIN_EMAIL || "pravinbageli2007@gmail.com";
+  function $(id){ return document.getElementById(id); }
+  function show(id){ ["pendingCard","loginCard","deniedCard","dashboard"].forEach(function(x){ $(x).classList.toggle("hidden", x!==id); }); }
+  function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+
+  if (!window.FIREBASE_READY || !window.FIREBASE_CONFIG || !window.FIREBASE_CONFIG.apiKey) {
+    show("pendingCard");
+    return;
+  }
+
+  firebase.initializeApp(window.FIREBASE_CONFIG);
+  var auth = firebase.auth();
+  var db = firebase.firestore();
+  var enquiries = [];
+  var notices = [];
+
+  // Tabs
+  document.querySelectorAll(".tabs button").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      document.querySelectorAll(".tabs button").forEach(function(b){ b.classList.toggle("active", b===btn); });
+      ["enquiries","edit","notices"].forEach(function(t){ $("tab-"+t).classList.toggle("hidden", t!==btn.dataset.tab); });
+    });
+  });
+
+  $("signInBtn").addEventListener("click", function(){
+    $("loginMsg").textContent = "";
+    var provider = new firebase.auth.GoogleAuthProvider();
+    auth.signInWithPopup(provider).catch(function(err){
+      $("loginMsg").textContent = "Sign-in failed: " + err.message;
+    });
+  });
+  function signOut(){ auth.signOut(); }
+  $("signOutBtn").addEventListener("click", signOut);
+  $("deniedSignOutBtn").addEventListener("click", signOut);
+
+  auth.onAuthStateChanged(function(user){
+    if (!user) { show("loginCard"); return; }
+    if ((user.email || "").toLowerCase() !== ADMIN_EMAIL.toLowerCase()) {
+      $("deniedEmail").textContent = user.email || "";
+      show("deniedCard");
+      return;
+    }
+    $("adminEmail").textContent = user.email;
+    show("dashboard");
+    loadEnquiries();
+    loadContent();
+  });
+
+  // ---- Enquiries ----
+  function loadEnquiries(){
+    db.collection("enquiries").orderBy("createdAt","desc").onSnapshot(function(snap){
+      enquiries = snap.docs.map(function(d){ var o=d.data(); o.id=d.id; return o; });
+      renderEnquiries();
+    }, function(err){
+      $("enquiryMsg").className = "msg err";
+      $("enquiryMsg").textContent = "Could not load enquiries: " + err.message;
+    });
+  }
+
+  function filteredEnquiries(){
+    var q = $("searchBox").value.trim().toLowerCase();
+    var st = $("statusFilter").value;
+    return enquiries.filter(function(e){
+      if (st && e.status !== st) return false;
+      if (!q) return true;
+      return [e.name,e.phone,e.email,e.subject,e.message].join(" ").toLowerCase().indexOf(q) !== -1;
+    });
+  }
+
+  function fmtDate(ts){
+    if (!ts) return "";
+    var d = ts.toDate ? ts.toDate() : new Date(ts);
+    return d.toLocaleString("en-IN", {dateStyle:"medium", timeStyle:"short"});
+  }
+
+  function renderEnquiries(){
+    var list = filteredEnquiries();
+    var newCount = enquiries.filter(function(e){ return e.status==="new"; }).length;
+    $("enquiryCount").textContent = "(" + enquiries.length + " total, " + newCount + " new)";
+    if (!list.length) {
+      $("enquiryList").innerHTML = '<p class="muted">No enquiries found.</p>';
+      return;
+    }
+    $("enquiryList").innerHTML = list.map(function(e){
+      var phoneDigits = String(e.phone||"").replace(/[^0-9]/g,"");
+      var waNumber = phoneDigits.length === 10 ? "91"+phoneDigits : phoneDigits;
+      var status = e.status === "contacted" ? "contacted" : "new";
+      return '<article class="enquiry">'
+        + '<h3>' + esc(e.name) + ' <span class="badge ' + status + '">' + status + '</span></h3>'
+        + '<div class="muted">' + esc(e.subject||"") + (e.createdAt ? ' · ' + esc(fmtDate(e.createdAt)) : '') + '</div>'
+        + '<p style="margin:.5rem 0">' + esc(e.message) + '</p>'
+        + '<div class="muted">📞 ' + esc(e.phone) + (e.email ? ' · ✉️ ' + esc(e.email) : '') + '</div>'
+        + '<div class="actions">'
+        +   '<a class="btn btn-ghost btn-sm" href="tel:' + esc(e.phone) + '">Call</a>'
+        +   '<a class="btn btn-ghost btn-sm" href="https://wa.me/' + esc(waNumber) + '" target="_blank" rel="noopener">WhatsApp</a>'
+        +   (e.email ? '<a class="btn btn-ghost btn-sm" href="mailto:' + esc(e.email) + '">Email</a>' : '')
+        +   (status === "new"
+              ? '<button class="btn btn-teal btn-sm" data-action="contacted" data-id="' + esc(e.id) + '">Mark contacted</button>'
+              : '<button class="btn btn-ghost btn-sm" data-action="new" data-id="' + esc(e.id) + '">Mark new</button>')
+        +   '<button class="btn btn-danger btn-sm" data-action="delete" data-id="' + esc(e.id) + '">Delete</button>'
+        + '</div></article>';
+    }).join("");
+  }
+
+  $("searchBox").addEventListener("input", renderEnquiries);
+  $("statusFilter").addEventListener("change", renderEnquiries);
+
+  $("enquiryList").addEventListener("click", function(ev){
+    var btn = ev.target.closest("button[data-action]");
+    if (!btn) return;
+    var id = btn.dataset.id, action = btn.dataset.action;
+    var ref = db.collection("enquiries").doc(id);
+    if (action === "delete") {
+      if (!confirm("Delete this enquiry permanently?")) return;
+      ref.delete().catch(function(err){ alert("Delete failed: " + err.message); });
+    } else {
+      ref.update({status: action}).catch(function(err){ alert("Update failed: " + err.message); });
+    }
+  });
+
+  $("csvBtn").addEventListener("click", function(){
+    function cell(v){ return '"' + String(v==null?"":v).replace(/"/g,'""') + '"'; }
+    var rows = [["Name","Phone","Email","Subject","Message","Status","Date"]];
+    filteredEnquiries().forEach(function(e){
+      rows.push([e.name,e.phone,e.email,e.subject,e.message,e.status,fmtDate(e.createdAt)]);
+    });
+    var csv = rows.map(function(r){ return r.map(cell).join(","); }).join("\r\n");
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["\ufeff"+csv], {type:"text/csv;charset=utf-8"}));
+    a.download = "college-enquiries.csv";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+  });
+
+  // ---- Site content ----
+  function loadContent(){
+    db.collection("content").doc("site").get().then(function(doc){
+      var c = doc.exists ? doc.data() : {};
+      $("editAnnouncement").value = c.announcement || "";
+      $("editPhone").value = c.phone || "";
+      $("editEmail").value = c.email || "";
+      $("editAdmissionNote").value = c.admissionNote || "";
+      notices = Array.isArray(c.notices) ? c.notices : [];
+      renderNoticeEditor();
+    }).catch(function(err){
+      $("contentMsg").className = "msg err";
+      $("contentMsg").textContent = "Could not load site content: " + err.message;
+    });
+  }
+
+  $("saveContentBtn").addEventListener("click", function(){
+    var data = {
+      announcement: $("editAnnouncement").value.trim(),
+      phone: $("editPhone").value.trim(),
+      email: $("editEmail").value.trim(),
+      admissionNote: $("editAdmissionNote").value.trim(),
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    };
+    db.collection("content").doc("site").set(data, {merge:true}).then(function(){
+      $("contentMsg").className = "msg ok";
+      $("contentMsg").textContent = "✓ Saved. The website now shows these changes.";
+    }).catch(function(err){
+      $("contentMsg").className = "msg err";
+      $("contentMsg").textContent = "Save failed: " + err.message;
+    });
+  });
+
+  // ---- Notices editor ----
+  function renderNoticeEditor(){
+    if (!notices.length) {
+      $("noticeEditor").innerHTML = '<p class="muted">No notices yet. Click “Add notice”.</p>';
+      return;
+    }
+    $("noticeEditor").innerHTML = notices.map(function(n,i){
+      return '<div class="notice-item" data-index="' + i + '">'
+        + '<div class="row"><div class="grow"><label>Title</label><input class="n-title" value="' + esc(n.title||"") + '"></div>'
+        + '<div><label>Category</label><input class="n-category" value="' + esc(n.category||"") + '" placeholder="Admission"></div></div>'
+        + '<label>Text</label><textarea class="n-body" rows="2">' + esc(n.body||"") + '</textarea>'
+        + '<div class="actions"><button class="btn btn-danger btn-sm" data-remove="' + i + '">Delete notice</button></div>'
+        + '</div>';
+    }).join("");
+  }
+
+  function collectNotices(){
+    return Array.prototype.map.call(document.querySelectorAll(".notice-item"), function(el){
+      return {
+        title: el.querySelector(".n-title").value.trim(),
+        category: el.querySelector(".n-category").value.trim(),
+        body: el.querySelector(".n-body").value.trim()
+      };
+    }).filter(function(n){ return n.title || n.body; });
+  }
+
+  $("addNoticeBtn").addEventListener("click", function(){
+    notices = collectNotices();
+    notices.push({title:"", category:"", body:""});
+    renderNoticeEditor();
+  });
+
+  $("noticeEditor").addEventListener("click", function(ev){
+    var btn = ev.target.closest("button[data-remove]");
+    if (!btn) return;
+    notices = collectNotices();
+    notices.splice(Number(btn.dataset.remove), 1);
+    renderNoticeEditor();
+  });
+
+  $("saveNoticesBtn").addEventListener("click", function(){
+    notices = collectNotices();
+    db.collection("content").doc("site").set({
+      notices: notices,
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    }, {merge:true}).then(function(){
+      $("noticesMsg").className = "msg ok";
+      $("noticesMsg").textContent = "✓ Notices saved and live on the website.";
+      renderNoticeEditor();
+    }).catch(function(err){
+      $("noticesMsg").className = "msg err";
+      $("noticesMsg").textContent = "Save failed: " + err.message;
+    });
+  });
+})();
+</script>
+</body>
+</html>

@@ -862,7 +862,7 @@ html,body{width:100%;overflow-x:clip}
 <div class="announcement" aria-label="College announcement">
   <div class="wrap">
     <strong>Announcement</strong>
-    <span>D. Pharmacy admission enquiries are open. Help with the DTE online registration form is available at the college.</span>
+    <span id="cmsAnnouncement">D. Pharmacy admission enquiries are open. Help with the DTE online registration form is available at the college.</span>
     <a href="#contact">Send enquiry →</a>
   </div>
 </div>
@@ -919,7 +919,7 @@ html,body{width:100%;overflow-x:clip}
         <p style="margin-top:.5rem"><a href="#notices" style="font-weight:800;color:var(--orange-dark);text-decoration:none">All notices &amp; downloads →</a></p>
       </div>
     </div>
-    <div class="notice-grid">
+    <div class="notice-grid" id="cmsHomeNotices">
       <article class="notice-card"><span class="notice-label">Admission update</span><h3>DTE registration help available</h3><p>Students who need help filling the DTE online registration form can visit the college office for guidance.</p></article>
       <article class="notice-card"><span class="notice-label">Documents</span><h3>Keep admission documents ready</h3><p>Please keep your marksheets, certificates, photographs and other required documents ready before completing admission.</p></article>
       <article class="notice-card"><span class="notice-label">Choice code</span><h3>Use D. Pharmacy choice code 1611982310</h3><p>Use this choice code for D. Pharmacy at Smt. Kamalabai Patil College of Pharmacy, Sankh during the DTE process.</p></article>
@@ -1086,7 +1086,7 @@ html,body{width:100%;overflow-x:clip}
 
     <div class="admission-note">
       <h3>Admission note</h3>
-      <p>Students who have passed HSC (12th) with Physics, Chemistry and Mathematics or Biology may enquire for D. Pharmacy admission. Please keep the documents listed above ready and contact the college office for help with the DTE online registration form.</p>
+      <p id="cmsAdmissionNote">Students who have passed HSC (12th) with Physics, Chemistry and Mathematics or Biology may enquire for D. Pharmacy admission. Please keep the documents listed above ready and contact the college office for help with the DTE online registration form.</p>
     </div>
 
     <div class="faq reveal" id="admission-faq">
@@ -1284,7 +1284,7 @@ html,body{width:100%;overflow-x:clip}
       <h2>Latest notices</h2>
       <p class="lead">Current information from the college office. For anything not listed here, please call <a href="tel:+919860601710">+91 98606 01710</a>.</p>
     </div>
-    <div class="notice-list">
+    <div class="notice-list" id="cmsNoticeList">
       <article class="notice-row reveal">
         <span class="tag">Admission</span>
         <div><h3>D. Pharmacy admission enquiries are open</h3>
@@ -1602,7 +1602,7 @@ html,body{width:100%;overflow-x:clip}
     </div>
     <div class="copyright">
       <span>© <span id="year">2026</span> Smt. Kamalabai Patil College of Pharmacy, Sankh. All rights reserved.</span>
-      <span>MSBTE Code: 22473 · DTE Code: 16119 · Choice Code: 1611982310</span>
+      <span>MSBTE Code: 22473 · DTE Code: 16119 · Choice Code: 1611982310 · <a href="admin.html">Admin</a></span>
     </div>
   </div>
 </footer>
@@ -1712,9 +1712,20 @@ html,body{width:100%;overflow-x:clip}
     });
   }
 
-  // Enquiry form -> mailto
+  // Enquiry form -> Firestore (when Firebase ready), else mailto fallback
   var form = document.getElementById('enquiryForm');
   var formMsg = document.getElementById('formMsg');
+  function mailtoFallback(name, phone, email, subject, msg) {
+    var body = 'Name: ' + name + '\nPhone: ' + phone + (email ? '\nEmail: ' + email : '') + '\n\n' + msg;
+    var mailLink = document.createElement('a');
+    mailLink.href = 'mailto:' + (window.__cmsEmail || 'skpcopsankh@gmail.com') + '?subject=' + encodeURIComponent(subject + ' \u2014 ' + name) +
+      '&body=' + encodeURIComponent(body);
+    document.body.appendChild(mailLink);
+    mailLink.click();
+    mailLink.remove();
+    formMsg.style.color = '';
+    formMsg.textContent = '\u2713 Opening your email app with the enquiry ready to send\u2026';
+  }
   form.addEventListener('submit', function(e){
     e.preventDefault();
     var name = document.getElementById('fName').value.trim();
@@ -1727,15 +1738,23 @@ html,body{width:100%;overflow-x:clip}
       formMsg.style.color = '#c2410c';
       return;
     }
-    var body = 'Name: ' + name + '\nPhone: ' + phone + (email ? '\nEmail: ' + email : '') + '\n\n' + msg;
-    var mailLink = document.createElement('a');
-    mailLink.href = 'mailto:skpcopsankh@gmail.com' + '?subject=' + encodeURIComponent(subject + ' — ' + name) +
-      '&body=' + encodeURIComponent(body);
-    document.body.appendChild(mailLink);
-    mailLink.click();
-    mailLink.remove();
-    formMsg.style.color = '';
-    formMsg.textContent = '✓ Opening your email app with the enquiry ready to send…';
+    if (window.__cmsDb) {
+      formMsg.style.color = '';
+      formMsg.textContent = 'Sending your enquiry\u2026';
+      window.__cmsDb.collection('enquiries').add({
+        name: name, phone: phone, email: email, subject: subject, message: msg,
+        status: 'new',
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      }).then(function(){
+        form.reset();
+        formMsg.style.color = '#047857';
+        formMsg.textContent = '\u2713 Thank you! Your enquiry has been sent to the college.';
+      }).catch(function(){
+        mailtoFallback(name, phone, email, subject, msg);
+      });
+    } else {
+      mailtoFallback(name, phone, email, subject, msg);
+    }
   });
 
   // Scroll reveal
@@ -1854,6 +1873,66 @@ html,body{width:100%;overflow-x:clip}
     showPage((window.location.hash || '#home').slice(1));
   });
   showPage((window.location.hash || '#home').slice(1));
+})();
+</script>
+
+<script src="firebase-config.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+(function(){
+  "use strict";
+  if (!window.FIREBASE_READY || !window.FIREBASE_CONFIG || !window.FIREBASE_CONFIG.apiKey || typeof firebase === "undefined") return;
+  try {
+    firebase.initializeApp(window.FIREBASE_CONFIG);
+    var db = firebase.firestore();
+    window.__cmsDb = db;
+    db.collection("content").doc("site").get().then(function(doc){
+      if (!doc.exists) return;
+      var c = doc.data() || {};
+      function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(ch){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch];}); }
+      if (c.announcement) {
+        var a = document.getElementById("cmsAnnouncement");
+        if (a) a.textContent = c.announcement;
+      }
+      if (c.admissionNote) {
+        var n = document.getElementById("cmsAdmissionNote");
+        if (n) n.textContent = c.admissionNote;
+      }
+      if (c.phone) {
+        var digits = String(c.phone).replace(/[^0-9]/g,"");
+        var intl = digits.length === 10 ? "91" + digits : digits;
+        document.querySelectorAll('a[href="tel:+919860601710"]').forEach(function(el){
+          el.href = "tel:+" + intl;
+          el.textContent = el.textContent.replace(/\+91 98606 01710/g, c.phone);
+        });
+        document.querySelectorAll('a[href^="https://wa.me/919860601710"]').forEach(function(el){
+          el.href = el.href.replace("wa.me/919860601710", "wa.me/" + intl);
+        });
+      }
+      if (c.email) {
+        window.__cmsEmail = c.email;
+        document.querySelectorAll('a[href="mailto:skpcopsankh@gmail.com"]').forEach(function(el){
+          el.href = "mailto:" + c.email;
+          el.textContent = el.textContent.replace(/skpcopsankh@gmail\.com/g, c.email);
+        });
+      }
+      if (Array.isArray(c.notices) && c.notices.length) {
+        var home = document.getElementById("cmsHomeNotices");
+        if (home) {
+          home.innerHTML = c.notices.slice(0,3).map(function(x){
+            return '<article class="notice-card"><span class="notice-label">' + esc(x.category||"Notice") + '</span><h3>' + esc(x.title||"") + '</h3><p>' + esc(x.body||"") + '</p></article>';
+          }).join("");
+        }
+        var list = document.getElementById("cmsNoticeList");
+        if (list) {
+          list.innerHTML = c.notices.map(function(x){
+            return '<article class="notice-row reveal in"><span class="tag">' + esc(x.category||"Notice") + '</span><div><h3>' + esc(x.title||"") + '</h3><p>' + esc(x.body||"") + '</p></div><a class="go" href="#contact">Send enquiry \u2192</a></article>';
+          }).join("");
+        }
+      }
+    }).catch(function(){ /* keep built-in content */ });
+  } catch(e) { /* keep built-in content + mailto form */ }
 })();
 </script>
 </body>
